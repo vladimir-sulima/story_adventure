@@ -1,0 +1,32 @@
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+WORKDIR /src
+
+# Copy project files
+COPY ["src/StoryAdventure.Api/StoryAdventure.Api.csproj", "src/StoryAdventure.Api/"]
+COPY ["src/StoryAdventure.Application/StoryAdventure.Application.csproj", "src/StoryAdventure.Application/"]
+COPY ["src/StoryAdventure.Domain/StoryAdventure.Domain.csproj", "src/StoryAdventure.Domain/"]
+COPY ["src/StoryAdventure.Infrastructure/StoryAdventure.Infrastructure.csproj", "src/StoryAdventure.Infrastructure/"]
+
+# Restore dependencies
+RUN dotnet restore "src/StoryAdventure.Api/StoryAdventure.Api.csproj"
+
+# Copy everything else
+COPY . .
+
+# Build
+WORKDIR "/src/src/StoryAdventure.Api"
+RUN dotnet build "StoryAdventure.Api.csproj" -c Release -o /app/build
+
+# Publish
+FROM build AS publish
+RUN dotnet publish "StoryAdventure.Api.csproj" -c Release -o /app/publish
+
+# Runtime
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS final
+WORKDIR /app
+COPY --from=publish /app/publish .
+
+EXPOSE 5000
+ENV ASPNETCORE_URLS=http://+:5000
+
+ENTRYPOINT ["dotnet", "StoryAdventure.Api.dll"]

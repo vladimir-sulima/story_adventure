@@ -1,0 +1,31 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: story-adventure-db
+    environment:
+      POSTGRES_DB: storyadventure
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - story-adventure-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: story-adventure-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - story-adventure-network
+
+volumes:
+  postgres_data:
+
+networks:
+  story-adventure-network:
+    driver: bridge
