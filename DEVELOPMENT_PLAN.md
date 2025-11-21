@@ -58,7 +58,8 @@ git --version
     "ms-dotnettools.csharp",
     "ms-dotnettools.csdevkit",
     "expo.vscode-expo-tools",
-    "rangav.vscode-thunder-client"
+    "rangav.vscode-thunder-client",
+    "ms-playwright.playwright"
   ]
 }
 ```
@@ -273,6 +274,11 @@ dotnet watch run
     
     "test": "turbo run test",
     "test:watch": "turbo run test:watch",
+    "test:components": "playwright test -c playwright-ct.config.ts",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:report": "playwright show-report",
+    "test:codegen": "playwright codegen http://localhost:3000",
     
     "lint": "turbo run lint",
     "lint:fix": "turbo run lint --fix",
@@ -390,462 +396,25 @@ git push origin feature/story-generation
 
 ## Coding Standards & Patterns
 
-### TypeScript/JavaScript (Frontend)
+> **Note**: Detailed coding standards have been moved to [`docs/technicalDocs/CODING_STANDARDS.md`](docs/technicalDocs/CODING_STANDARDS.md)
 
-#### Code Style
-```typescript
-// ✅ Good: Named exports for components
-export function StoryCard({ story }: StoryCardProps) {
-  return <div>{story.title}</div>;
-}
+### Quick Reference
 
-// ✅ Good: Interface for props
-interface StoryCardProps {
-  story: Story;
-  onSelect?: (id: string) => void;
-}
+#### TypeScript/JavaScript
+- Use named exports (not default exports)
+- Explicit types/interfaces for props and complex functions
+- Proper error handling in async functions
+- Small, composable components
+- Zustand for state management
 
-// ✅ Good: Destructuring in function parameters
-function formatStoryDate({ createdAt, updatedAt }: Story): string {
-  return format(updatedAt || createdAt, 'MMM dd, yyyy');
-}
+#### C#
+- Follow Clean Architecture (API → Application → Infrastructure)
+- PascalCase for public members, _camelCase for private fields
+- Async methods end with `Async`
+- Repository pattern for data access
+- Dependency injection via constructor
 
-// ✅ Good: Async/await with error handling
-async function fetchStory(id: string): Promise<Story> {
-  try {
-    const response = await fetch(`/api/stories/${id}`);
-    if (!response.ok) throw new Error('Failed to fetch story');
-    return response.json();
-  } catch (error) {
-    console.error('Error fetching story:', error);
-    throw error;
-  }
-}
-
-// ❌ Bad: Default exports (harder to refactor)
-export default function StoryCard() { }
-
-// ❌ Bad: Any type
-function processData(data: any) { }
-
-// ❌ Bad: Unhandled promises
-fetch('/api/stories').then(r => r.json()); // Missing error handling
-```
-
-#### React Patterns
-
-**Custom Hooks**:
-```typescript
-// useStory.ts
-export function useStory(storyId: string) {
-  return useQuery({
-    queryKey: ['story', storyId],
-    queryFn: () => storyService.getById(storyId),
-    staleTime: 5 * 60 * 1000,
-  });
-}
-
-// Usage
-function StoryPage({ storyId }: Props) {
-  const { data: story, isLoading, error } = useStory(storyId);
-  
-  if (isLoading) return <Loading />;
-  if (error) return <Error message={error.message} />;
-  if (!story) return <NotFound />;
-  
-  return <StoryView story={story} />;
-}
-```
-
-**Component Composition**:
-```typescript
-// ✅ Good: Small, composable components
-function StoryCard({ story }: StoryCardProps) {
-  return (
-    <Card>
-      <StoryCardHeader story={story} />
-      <StoryCardContent story={story} />
-      <StoryCardActions story={story} />
-    </Card>
-  );
-}
-
-function StoryCardHeader({ story }: { story: Story }) {
-  return (
-    <div className="flex items-center justify-between">
-      <h3>{story.title}</h3>
-      <StoryStatusBadge status={story.status} />
-    </div>
-  );
-}
-```
-
-**State Management (Zustand)**:
-```typescript
-// stores/auth.store.ts
-interface AuthState {
-  user: User | null;
-  token: string | null;
-  isAuthenticated: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  logout: () => void;
-}
-
-export const useAuthStore = create<AuthState>((set, get) => ({
-  user: null,
-  token: null,
-  isAuthenticated: false,
-  
-  login: async (email, password) => {
-    const { user, token } = await authService.login(email, password);
-    set({ user, token, isAuthenticated: true });
-  },
-  
-  logout: () => {
-    authService.logout();
-    set({ user: null, token: null, isAuthenticated: false });
-  },
-}));
-
-// Usage in components
-function Header() {
-  const { user, logout } = useAuthStore();
-  
-  return (
-    <header>
-      <span>Welcome, {user?.displayName}</span>
-      <button onClick={logout}>Logout</button>
-    </header>
-  );
-}
-```
-
-#### ESLint Configuration
-
-**`.eslintrc.js`**:
-```javascript
-module.exports = {
-  root: true,
-  extends: [
-    'eslint:recommended',
-    'plugin:@typescript-eslint/recommended',
-    'plugin:react/recommended',
-    'plugin:react-hooks/recommended',
-    'next/core-web-vitals',
-    'prettier',
-  ],
-  parser: '@typescript-eslint/parser',
-  plugins: ['@typescript-eslint', 'react', 'react-hooks'],
-  rules: {
-    '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
-    '@typescript-eslint/no-explicit-any': 'warn',
-    '@typescript-eslint/explicit-function-return-type': 'off',
-    'react/react-in-jsx-scope': 'off',
-    'react/prop-types': 'off',
-    'react-hooks/rules-of-hooks': 'error',
-    'react-hooks/exhaustive-deps': 'warn',
-  },
-  settings: {
-    react: {
-      version: 'detect',
-    },
-  },
-};
-```
-
-**`.prettierrc`**:
-```json
-{
-  "semi": true,
-  "trailingComma": "es5",
-  "singleQuote": true,
-  "printWidth": 100,
-  "tabWidth": 2,
-  "useTabs": false,
-  "arrowParens": "always",
-  "endOfLine": "lf"
-}
-```
-
-### C# (Backend)
-
-#### Naming Conventions
-```csharp
-// ✅ Good: PascalCase for public members
-public class StoryService
-{
-    private readonly IStoryRepository _repository; // Private fields: _camelCase
-    
-    public async Task<Story> GetStoryAsync(Guid id) // Public methods: PascalCase
-    {
-        var story = await _repository.FindByIdAsync(id); // Local variables: camelCase
-        return story;
-    }
-}
-
-// ✅ Good: Interfaces start with 'I'
-public interface IStoryRepository
-{
-    Task<Story> FindByIdAsync(Guid id);
-    Task<List<Story>> FindByUserIdAsync(string userId);
-}
-
-// ✅ Good: Async methods end with 'Async'
-public async Task<Story> CreateStoryAsync(CreateStoryRequest request)
-{
-    // ...
-}
-
-// ✅ Good: DTOs/Requests/Responses have descriptive names
-public class CreateStoryRequest
-{
-    public string Title { get; set; }
-    public StoryParameters Parameters { get; set; }
-}
-
-public class CreateStoryResponse
-{
-    public Guid Id { get; set; }
-    public string Title { get; set; }
-    public StoryStatus Status { get; set; }
-}
-```
-
-#### Clean Architecture Pattern
-
-**Controller (API Layer)**:
-```csharp
-[ApiController]
-[Route("api/[controller]")]
-[Authorize]
-public class StoriesController : ControllerBase
-{
-    private readonly IMediator _mediator;
-    
-    public StoriesController(IMediator mediator)
-    {
-        _mediator = mediator;
-    }
-    
-    [HttpPost]
-    public async Task<ActionResult<CreateStoryResponse>> CreateStory(
-        [FromBody] CreateStoryRequest request)
-    {
-        var command = new CreateStoryCommand
-        {
-            UserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value,
-            Title = request.Title,
-            Parameters = request.Parameters
-        };
-        
-        var result = await _mediator.Send(command);
-        
-        return CreatedAtAction(
-            nameof(GetStory),
-            new { id = result.Id },
-            result
-        );
-    }
-    
-    [HttpGet("{id}")]
-    public async Task<ActionResult<StoryDto>> GetStory(Guid id)
-    {
-        var query = new GetStoryByIdQuery { Id = id };
-        var result = await _mediator.Send(query);
-        
-        if (result == null)
-            return NotFound();
-        
-        return Ok(result);
-    }
-}
-```
-
-**Use Case (Application Layer)**:
-```csharp
-public class CreateStoryCommand : IRequest<CreateStoryResponse>
-{
-    public string UserId { get; set; }
-    public string Title { get; set; }
-    public StoryParameters Parameters { get; set; }
-}
-
-public class CreateStoryCommandHandler 
-    : IRequestHandler<CreateStoryCommand, CreateStoryResponse>
-{
-    private readonly IStoryRepository _storyRepository;
-    private readonly IStoryGenerationService _aiService;
-    private readonly IMapper _mapper;
-    
-    public CreateStoryCommandHandler(
-        IStoryRepository storyRepository,
-        IStoryGenerationService aiService,
-        IMapper mapper)
-    {
-        _storyRepository = storyRepository;
-        _aiService = aiService;
-        _mapper = mapper;
-    }
-    
-    public async Task<CreateStoryResponse> Handle(
-        CreateStoryCommand request,
-        CancellationToken cancellationToken)
-    {
-        // 1. Create story entity
-        var story = new Story
-        {
-            Id = Guid.NewGuid(),
-            UserId = request.UserId,
-            Title = request.Title,
-            Parameters = request.Parameters,
-            Status = StoryStatus.Generating,
-            CreatedAt = DateTime.UtcNow
-        };
-        
-        // 2. Save to database
-        await _storyRepository.AddAsync(story);
-        
-        // 3. Start async story generation (background task)
-        _ = Task.Run(async () =>
-        {
-            await GenerateStoryContentAsync(story.Id, cancellationToken);
-        }, cancellationToken);
-        
-        // 4. Return response
-        return _mapper.Map<CreateStoryResponse>(story);
-    }
-    
-    private async Task GenerateStoryContentAsync(
-        Guid storyId,
-        CancellationToken cancellationToken)
-    {
-        // Implementation...
-    }
-}
-```
-
-**Repository (Infrastructure Layer)**:
-```csharp
-public class StoryRepository : IStoryRepository
-{
-    private readonly ApplicationDbContext _context;
-    
-    public StoryRepository(ApplicationDbContext context)
-    {
-        _context = context;
-    }
-    
-    public async Task<Story?> FindByIdAsync(Guid id)
-    {
-        return await _context.Stories
-            .Include(s => s.User)
-            .FirstOrDefaultAsync(s => s.Id == id);
-    }
-    
-    public async Task<List<Story>> FindByUserIdAsync(string userId)
-    {
-        return await _context.Stories
-            .Where(s => s.UserId == userId)
-            .OrderByDescending(s => s.UpdatedAt)
-            .AsNoTracking()
-            .ToListAsync();
-    }
-    
-    public async Task AddAsync(Story story)
-    {
-        await _context.Stories.AddAsync(story);
-        await _context.SaveChangesAsync();
-    }
-    
-    public async Task UpdateAsync(Story story)
-    {
-        _context.Stories.Update(story);
-        await _context.SaveChangesAsync();
-    }
-}
-```
-
-#### Dependency Injection
-
-**Program.cs**:
-```csharp
-var builder = WebApplication.CreateBuilder(args);
-
-// Add services
-builder.Services.AddControllers();
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
-
-// Database
-builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
-
-// Identity
-builder.Services.AddIdentity<ApplicationUser, IdentityRole>()
-    .AddEntityFrameworkStores<ApplicationDbContext>();
-
-// JWT Authentication
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
-    {
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuer = true,
-            ValidateAudience = true,
-            ValidateLifetime = true,
-            ValidateIssuerSigningKey = true,
-            ValidIssuer = builder.Configuration["Jwt:Issuer"],
-            ValidAudience = builder.Configuration["Jwt:Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]))
-        };
-    });
-
-// CORS
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy("AllowFrontend", policy =>
-    {
-        policy.WithOrigins("http://localhost:3000", "https://storyadventure.vercel.app")
-              .AllowAnyHeader()
-              .AllowAnyMethod()
-              .AllowCredentials();
-    });
-});
-
-// Application services
-builder.Services.AddScoped<IStoryRepository, StoryRepository>();
-builder.Services.AddScoped<IUserRepository, UserRepository>();
-
-// AI services
-builder.Services.AddAIServices(builder.Configuration);
-
-// AutoMapper
-builder.Services.AddAutoMapper(typeof(MappingProfile));
-
-// FluentValidation
-builder.Services.AddValidatorsFromAssemblyContaining<CreateStoryCommandValidator>();
-
-// Serilog
-builder.Host.UseSerilog((context, configuration) =>
-    configuration.ReadFrom.Configuration(context.Configuration));
-
-var app = builder.Build();
-
-// Middleware pipeline
-if (app.Environment.IsDevelopment())
-{
-    app.UseSwagger();
-    app.UseSwaggerUI();
-}
-
-app.UseCors("AllowFrontend");
-app.UseAuthentication();
-app.UseAuthorization();
-app.MapControllers();
-
-app.Run();
-```
+See full documentation: [`docs/technicalDocs/CODING_STANDARDS.md`](docs/technicalDocs/CODING_STANDARDS.md)
 
 ---
 
@@ -877,12 +446,48 @@ describe('string utilities', () => {
 });
 ```
 
-#### Component Tests (React Testing Library)
+#### Component Tests (Playwright)
+
+**Setup Playwright for Components**:
+```bash
+npm init playwright@latest -- --ct
+```
+
+**`playwright-ct.config.ts`**:
+```typescript
+import { defineConfig, devices } from '@playwright/experimental-ct-react';
+
+export default defineConfig({
+  testDir: './src/components',
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 2 : 0,
+  workers: process.env.CI ? 1 : undefined,
+  reporter: 'html',
+  use: {
+    trace: 'on-first-retry',
+    ctPort: 3100,
+  },
+  projects: [
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'firefox',
+      use: { ...devices['Desktop Firefox'] },
+    },
+    {
+      name: 'webkit',
+      use: { ...devices['Desktop Safari'] },
+    },
+  ],
+});
+```
 
 **`apps/web/src/components/StoryCard.test.tsx`**:
 ```typescript
-import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { test, expect } from '@playwright/experimental-ct-react';
 import { StoryCard } from './StoryCard';
 
 const mockStory = {
@@ -892,18 +497,229 @@ const mockStory = {
   createdAt: new Date('2024-01-01'),
 };
 
-describe('StoryCard', () => {
-  it('renders story title', () => {
-    render(<StoryCard story={mockStory} />);
-    expect(screen.getByText('Test Story')).toBeInTheDocument();
+test.describe('StoryCard', () => {
+  test('renders story title', async ({ mount }) => {
+    const component = await mount(<StoryCard story={mockStory} />);
+    await expect(component.getByText('Test Story')).toBeVisible();
   });
   
-  it('calls onSelect when clicked', () => {
-    const onSelect = vi.fn();
-    render(<StoryCard story={mockStory} onSelect={onSelect} />);
+  test('calls onSelect when clicked', async ({ mount }) => {
+    let clicked = false;
+    const onSelect = (id: string) => {
+      clicked = true;
+      expect(id).toBe('123');
+    };
     
-    fireEvent.click(screen.getByRole('button'));
-    expect(onSelect).toHaveBeenCalledWith('123');
+    const component = await mount(
+      <StoryCard story={mockStory} onSelect={onSelect} />
+    );
+    
+    await component.getByRole('button').click();
+    expect(clicked).toBe(true);
+  });
+  
+  test('displays correct status badge', async ({ mount }) => {
+    const component = await mount(<StoryCard story={mockStory} />);
+    await expect(component.getByText('active')).toBeVisible();
+  });
+});
+```
+
+#### E2E Tests (Playwright)
+
+**Setup Playwright**:
+```bash
+npm init playwright@latest
+```
+
+**`playwright.config.ts`**:
+```typescript
+import { defineConfig, devices } from '@playwright/test';
+
+export default defineConfig({
+  testDir: './e2e',
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 2 : 0,
+  workers: process.env.CI ? 1 : undefined,
+  reporter: 'html',
+  use: {
+    baseURL: 'http://localhost:3000',
+    trace: 'on-first-retry',
+    screenshot: 'only-on-failure',
+  },
+  projects: [
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'firefox',
+      use: { ...devices['Desktop Firefox'] },
+    },
+    {
+      name: 'webkit',
+      use: { ...devices['Desktop Safari'] },
+    },
+    {
+      name: 'Mobile Chrome',
+      use: { ...devices['Pixel 5'] },
+    },
+    {
+      name: 'Mobile Safari',
+      use: { ...devices['iPhone 12'] },
+    },
+  ],
+  webServer: {
+    command: 'npm run dev',
+    url: 'http://localhost:3000',
+    reuseExistingServer: !process.env.CI,
+  },
+});
+```
+
+**`e2e/story-creation.spec.ts`**:
+```typescript
+import { test, expect } from '@playwright/test';
+
+test.describe('Story Creation Flow', () => {
+  test.beforeEach(async ({ page }) => {
+    // Login before each test
+    await page.goto('/auth/login');
+    await page.getByLabel('Email').fill('test@example.com');
+    await page.getByLabel('Password').fill('password123');
+    await page.getByRole('button', { name: 'Login' }).click();
+    await expect(page).toHaveURL('/dashboard');
+  });
+  
+  test('should create a new story', async ({ page }) => {
+    // Navigate to create story
+    await page.getByRole('button', { name: 'New Story' }).click();
+    await expect(page).toHaveURL('/story/create');
+    
+    // Fill story parameters
+    await page.getByLabel('Story Title').fill('My Adventure');
+    await page.getByLabel('Genre').selectOption('fantasy');
+    await page.getByLabel('Protagonist Name').fill('Hero');
+    await page.getByLabel('Setting').fill('Magical forest');
+    
+    // Submit
+    await page.getByRole('button', { name: 'Create Story' }).click();
+    
+    // Verify story created
+    await expect(page).toHaveURL(/\/story\/[a-f0-9-]+/);
+    await expect(page.getByText('My Adventure')).toBeVisible();
+    await expect(page.getByText('Generating story...')).toBeVisible();
+  });
+  
+  test('should validate required fields', async ({ page }) => {
+    await page.goto('/story/create');
+    
+    // Try to submit without filling
+    await page.getByRole('button', { name: 'Create Story' }).click();
+    
+    // Check for validation errors
+    await expect(page.getByText('Title is required')).toBeVisible();
+    await expect(page.getByText('Genre is required')).toBeVisible();
+  });
+});
+```
+
+**`e2e/chapter-navigation.spec.ts`**:
+```typescript
+import { test, expect } from '@playwright/test';
+
+test.describe('Chapter Navigation', () => {
+  test('should navigate through story chapters', async ({ page }) => {
+    // Setup: Create a story with generated chapters
+    await page.goto('/story/test-story-id');
+    
+    // Verify first chapter loaded
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Chapter 1');
+    await expect(page.getByTestId('chapter-content')).toBeVisible();
+    
+    // Select a choice
+    const choices = page.getByTestId('choice-button');
+    await expect(choices).toHaveCount(3);
+    await choices.first().click();
+    
+    // Wait for next chapter to load
+    await expect(page.getByText('Generating next chapter...')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Chapter 2');
+    
+    // Verify navigation buttons
+    await expect(page.getByRole('button', { name: 'Previous Chapter' })).toBeEnabled();
+    
+    // Go back to previous chapter
+    await page.getByRole('button', { name: 'Previous Chapter' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Chapter 1');
+  });
+  
+  test('should save progress automatically', async ({ page }) => {
+    await page.goto('/story/test-story-id');
+    
+    // Make a choice
+    await page.getByTestId('choice-button').first().click();
+    await expect(page.getByText('Progress saved')).toBeVisible();
+    
+    // Reload page
+    await page.reload();
+    
+    // Should resume from last chapter
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Chapter 2');
+  });
+});
+```
+
+**`e2e/auth.spec.ts`**:
+```typescript
+import { test, expect } from '@playwright/test';
+
+test.describe('Authentication', () => {
+  test('should register new user', async ({ page }) => {
+    await page.goto('/auth/register');
+    
+    await page.getByLabel('Email').fill(`test-${Date.now()}@example.com`);
+    await page.getByLabel('Password').fill('SecurePass123!');
+    await page.getByLabel('Confirm Password').fill('SecurePass123!');
+    await page.getByLabel('Display Name').fill('Test User');
+    
+    await page.getByRole('button', { name: 'Register' }).click();
+    
+    await expect(page).toHaveURL('/dashboard');
+    await expect(page.getByText('Welcome, Test User')).toBeVisible();
+  });
+  
+  test('should login existing user', async ({ page }) => {
+    await page.goto('/auth/login');
+    
+    await page.getByLabel('Email').fill('test@example.com');
+    await page.getByLabel('Password').fill('password123');
+    await page.getByRole('button', { name: 'Login' }).click();
+    
+    await expect(page).toHaveURL('/dashboard');
+  });
+  
+  test('should handle login errors', async ({ page }) => {
+    await page.goto('/auth/login');
+    
+    await page.getByLabel('Email').fill('wrong@example.com');
+    await page.getByLabel('Password').fill('wrongpassword');
+    await page.getByRole('button', { name: 'Login' }).click();
+    
+    await expect(page.getByText('Invalid credentials')).toBeVisible();
+  });
+  
+  test('should logout user', async ({ page }) => {
+    // Login first
+    await page.goto('/auth/login');
+    await page.getByLabel('Email').fill('test@example.com');
+    await page.getByLabel('Password').fill('password123');
+    await page.getByRole('button', { name: 'Login' }).click();
+    
+    // Logout
+    await page.getByRole('button', { name: 'Logout' }).click();
+    await expect(page).toHaveURL('/auth/login');
   });
 });
 ```
@@ -1001,9 +817,37 @@ public class StoriesControllerTests : IClassFixture<WebApplicationFactory<Progra
 
 ### Test Coverage Goals
 
-- **Unit Tests**: >80% code coverage
-- **Integration Tests**: Critical paths (auth, story creation, chapter generation)
-- **E2E Tests**: Core user flows (optional for MVP, add later)
+- **Unit Tests (Vitest)**: >80% code coverage for utilities and business logic
+- **Component Tests (Playwright)**: All interactive UI components
+- **Integration Tests (xUnit)**: Critical API paths (auth, story creation, chapter generation)
+- **E2E Tests (Playwright)**: Core user flows
+  - Authentication (login, register, logout)
+  - Story creation and configuration
+  - Chapter navigation and choice selection
+  - Progress saving and loading
+  - Mobile responsiveness
+
+### Running Tests
+
+```bash
+# Unit tests
+npm run test
+
+# Component tests (Playwright)
+npm run test:components
+
+# E2E tests (Playwright)
+npm run test:e2e
+
+# E2E tests in UI mode (interactive debugging)
+npm run test:e2e:ui
+
+# Generate test report
+npm run test:report
+
+# Backend tests
+cd apps/api && dotnet test
+```
 
 ---
 
@@ -1173,8 +1017,25 @@ jobs:
       - name: Type check
         run: npm run typecheck --filter=web
       
-      - name: Run tests
+      - name: Run unit tests
         run: npm run test --filter=web
+      
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps
+      
+      - name: Run component tests
+        run: npm run test:components
+      
+      - name: Run E2E tests
+        run: npm run test:e2e
+      
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 30
       
       - name: Build
         run: npm run build --filter=web
